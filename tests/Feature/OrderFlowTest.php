@@ -50,11 +50,11 @@ class OrderFlowTest extends TestCase
     public function test_customer_can_sign_up_and_lands_on_the_order_page(): void
     {
         $this->post('/register', [
-            'full_name' => 'Ana Reyes', 'username' => 'ana.reyes', 'password' => 'secret123', 'password_confirmation' => 'secret123',
+            'full_name' => 'Ana Reyes', 'username' => 'anareyes', 'password' => 'secret123', 'password_confirmation' => 'secret123',
             'contact_number' => '09171112222', 'address' => 'Purok Mabini, Visayan Village, Tagum City',
         ])->assertRedirect('/order');
 
-        $user = User::where('username', 'ana.reyes')->first();
+        $user = User::where('username', 'anareyes')->first();
         $this->assertSame('customer', $user->role);
         $this->assertDatabaseHas('customers', ['user_id' => $user->id, 'customer_name' => 'Ana Reyes']);
         $this->assertAuthenticatedAs($user);
