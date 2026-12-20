@@ -65,7 +65,7 @@ class CustomerOrderController extends Controller
     }
 
     private function customer(Request $request)
-    {
-        return $request->user()->customerProfile ?? abort(403);
-    }
+{
+    return $request->user()->customer ?? abort(403);
+}
 }

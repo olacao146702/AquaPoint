@@ -20,7 +20,7 @@
       <th>Empty</th>
       <th>Low-stock level</th>
     </tr>
-    @forelse($inventory as $i)
+    @forelse($inventory->reject(fn ($i) => str_contains(strtolower($i->item_name), 'dispenser')) as $i)
     @php
     $n = strtolower($i->item_name);
     $img = str_contains($n, 'round') ? 'images/containers/round-container.png'

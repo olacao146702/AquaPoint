@@ -1,6 +1,22 @@
 @extends('layouts.app')
 @section('title', 'Deliveries')
 @section('content')
+
+@if(auth()->user()->hasRole('owner','counter'))
+<div id="newDelivery" class="flash ok" role="status" hidden>🔔 A customer just sent a new delivery request. <a href="{{ request()->fullUrl() }}">Refresh</a></div>
+<script>
+(function () {
+  let last = {{ (int) $latestId }};
+  setInterval(async () => {
+    try {
+      const r = await fetch('{{ route('deliveries.latest') }}', { headers: { Accept: 'application/json' } });
+      if (r.ok && (await r.json()).latest > last) document.getElementById('newDelivery').hidden = false;
+    } catch (e) {}
+  }, 15000);
+})();
+</script>
+@endif
+
 @if(auth()->user()->hasRole('owner','counter'))
 <div class="card"><h3 style="margin-top:0">New delivery request <small>(staff-entered requests are approved straight away)</small></h3>
 @if($customers->isEmpty() || $products->isEmpty())

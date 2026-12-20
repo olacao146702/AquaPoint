@@ -22,7 +22,8 @@ class DeliveryController extends Controller
         if ($request->user()->role === 'delivery') {
             $q->where('assigned_to', $request->user()->id);
         }
-        // An unknown ?status= value is ignored instead of returning an empty or broken page.
+
+        // Ignore unknown status values.
         if (in_array($request->query('status'), self::STATUSES, true)) {
             $q->where('status', $request->query('status'));
         }
@@ -32,6 +33,7 @@ class DeliveryController extends Controller
             'riders'     => User::where('role', 'delivery')->where('status', 'Active')->get(),
             'customers'  => Customer::orderBy('customer_name')->get(),
             'products'   => Product::where('is_active', true)->get(),
+            'latestId'   => DeliveryRequest::max('id') ?? 0,
         ]);
     }
 
@@ -55,7 +57,12 @@ class DeliveryController extends Controller
             'preferred_date.after_or_equal' => 'The delivery date cannot be in the past.',
             'preferred_time.date_format'    => 'Enter the time like 14:30.',
         ]);
-        DeliveryRequest::create($data + ['status' => 'Approved', 'decided_by' => $request->user()->id, 'decided_at' => now()]);
+
+        DeliveryRequest::create($data + [
+            'status' => 'Approved',
+            'decided_by' => $request->user()->id,
+            'decided_at' => now(),
+        ]);
 
         return back()->with('ok', 'Delivery request saved.');
     }
@@ -71,7 +78,9 @@ class DeliveryController extends Controller
     {
         $reason = $request->validate([
             'decision_note' => ['required', 'string', 'min:3', 'max:255'],
-        ], ['decision_note.*' => 'Enter a short reason for rejecting the order (3 to 255 characters).'])['decision_note'];
+        ], [
+            'decision_note.*' => 'Enter a short reason for rejecting the order (3 to 255 characters).',
+        ])['decision_note'];
 
         $service->reject($delivery, $request->user(), $reason);
 
@@ -96,11 +105,15 @@ class DeliveryController extends Controller
     public function status(Request $request, DeliveryRequest $delivery, DeliveryService $service)
     {
         $user = $request->user();
+
         abort_if($user->role === 'delivery' && $delivery->assigned_to !== $user->id, 403);
 
         $status = $request->validate([
             'status' => ['required', 'in:Out for Delivery,Delivered,Cancelled'],
-        ], ['status.*' => 'That is not a valid delivery status.'])['status'];
+        ], [
+            'status.*' => 'That is not a valid delivery status.',
+        ])['status'];
+
         abort_if($user->role === 'delivery' && $status === 'Cancelled', 403);
 
         $service->updateStatus($delivery, $status, $user);

@@ -2,54 +2,69 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Requests\CustomerRequest;
 use App\Models\Customer;
+use App\Models\DeliveryRequest;
+use App\Models\Product;
+use App\Services\DeliveryService;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class CustomerController extends Controller
 {
+    private const OPEN = ['Pending', 'Assigned', 'Out for Delivery'];
+
+    private function customer(Request $request): Customer
+    {
+        return Customer::where('user_id', $request->user()->id)->firstOrFail();
+    }
+
     public function index(Request $request)
     {
-        $term = trim((string) $request->query('q', ''));
+        $customer = $this->customer($request);
 
-        return view('customers.index', [
-            'customers' => Customer::search($term)->orderBy('customer_name')->paginate(15)->withQueryString(),
-            'term'      => $term,
+        return view('customer.dashboard', [
+            'customer'   => $customer,
+            'products'   => Product::where('is_active', true)->orderBy('category')->orderBy('product_name')->get(),
+            'deliveries' => $customer->deliveries()->with('product', 'rider')->latest()->paginate(10),
+            'openCount'  => $customer->deliveries()->whereIn('status', self::OPEN)->count(),
+            'doneCount'  => $customer->deliveries()->where('status', 'Delivered')->count(),
         ]);
     }
 
-    public function create()
+    public function store(Request $request)
     {
-        return view('customers.form', ['customer' => new Customer(['customer_type' => 'Household'])]);
+        $customer = $this->customer($request);
+
+        $data = $request->validate([
+            'product_id'       => ['required', Rule::exists('products', 'id')->where('is_active', true)],
+            'quantity'         => ['required', 'integer', 'min:1', 'max:500'],
+            'delivery_address' => ['required', 'string', 'min:5', 'max:255'],
+            'preferred_date'   => ['required', 'date', 'after_or_equal:today'],
+            'preferred_time'   => ['nullable', 'date_format:H:i'],
+            'remarks'          => ['nullable', 'string', 'max:255'],
+        ], [
+            'product_id.exists'             => 'That product is no longer available.',
+            'quantity.*'                    => 'Quantity must be a whole number from 1 to 500.',
+            'preferred_date.after_or_equal' => 'The delivery date cannot be in the past.',
+        ]);
+
+        // Starts as Pending, which is what the staff Deliveries page lists for assigning a rider.
+        DeliveryRequest::create($data + ['customer_id' => $customer->id, 'source' => 'Customer']);
+
+        return back()->with('ok', 'Request sent! Our staff will assign a rider shortly.');
     }
 
-    public function store(CustomerRequest $request)
+    public function cancel(Request $request, DeliveryRequest $delivery, DeliveryService $service)
     {
-        $customer = Customer::create($request->validated());
+        $customer = $this->customer($request);
+        abort_unless($delivery->customer_id === $customer->id, 404);
 
-        return redirect()->route('customers.index')->with('ok', "Customer {$customer->customer_name} added.");
-    }
-
-    public function edit(Customer $customer)
-    {
-        return view('customers.form', compact('customer'));
-    }
-
-    public function update(CustomerRequest $request, Customer $customer)
-    {
-        $customer->update($request->validated());
-
-        return redirect()->route('customers.index')->with('ok', 'Customer updated.');
-    }
-
-    public function destroy(Customer $customer)
-    {
-        // Past sales and deliveries must keep their customer, so those customers cannot be deleted.
-        if ($customer->sales()->exists() || $customer->deliveries()->exists()) {
-            return back()->withErrors(['customer' => "{$customer->customer_name} has sales or deliveries on record and cannot be deleted."]);
+        if ($delivery->status !== 'Pending') {
+            return back()->withErrors(['status' => "Delivery #{$delivery->id} is already {$delivery->status}. Please call the station to change it."]);
         }
-        $customer->delete();
 
-        return redirect()->route('customers.index')->with('ok', 'Customer deleted.');
+        $service->updateStatus($delivery, 'Cancelled', $request->user());
+
+        return back()->with('ok', "Delivery #{$delivery->id} cancelled.");
     }
 }

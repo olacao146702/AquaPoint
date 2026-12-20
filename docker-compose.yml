@@ -6,6 +6,7 @@ services:
     ports:
       - "8000:80"
     environment:
+      APP_KEY: ${APP_KEY}
       APP_ENV: production
       APP_DEBUG: "false"
       APP_URL: http://localhost:8000
@@ -16,6 +17,7 @@ services:
       DB_USERNAME: aquapoint
       DB_PASSWORD: ${DB_PASSWORD:-aquapoint_secret}
       SESSION_DRIVER: file
+      CACHE_STORE: file
     depends_on:
       db:
         condition: service_healthy

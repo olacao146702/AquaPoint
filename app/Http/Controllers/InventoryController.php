@@ -23,7 +23,7 @@ class InventoryController extends Controller
 
     public function index()
     {
-        return view('inventory.index', ['items' => InventoryItem::orderBy('item_name')->get()]);
+        return view('inventory.index', ['items' => $this->visibleItems()->get()]);
     }
 
     public function movements(Request $request)
@@ -42,7 +42,7 @@ class InventoryController extends Controller
     public function adjust(Request $request)
     {
         return view('inventory.adjust', [
-            'items'   => InventoryItem::orderBy('item_name')->get(),
+            'items'   => $this->visibleItems()->get(),
             'actions' => $this->actionsFor($request->user()),
             'itemId'  => $request->integer('item') ?: null,
         ]);
@@ -71,6 +71,11 @@ class InventoryController extends Controller
 
         return redirect()->route('inventory.index')
             ->with('ok', "{$item->item_name}: now {$item->filled_qty} filled and {$item->empty_qty} empty.");
+    }
+
+    private function visibleItems()
+    {
+        return InventoryItem::where('item_name', 'not like', '%dispenser%')->orderBy('item_name');
     }
 
     private function actionsFor(User $user): array
