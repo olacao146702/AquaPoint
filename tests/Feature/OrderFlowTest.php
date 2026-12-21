@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 
 namespace Tests\Feature;
 
@@ -40,7 +40,7 @@ class OrderFlowTest extends TestCase
 
     private function placeOrder(array $override = []): DeliveryRequest
     {
-        $this->as('customer')->post('/order', $this->order($override));
+        $this->as('customer')->post('/customer/order', $this->order($override));
 
         return DeliveryRequest::latest('id')->firstOrFail();
     }
@@ -52,7 +52,7 @@ class OrderFlowTest extends TestCase
         $this->post('/register', [
             'full_name' => 'Ana Reyes', 'username' => 'anareyes', 'password' => 'secret123', 'password_confirmation' => 'secret123',
             'contact_number' => '09171112222', 'address' => 'Purok Mabini, Visayan Village, Tagum City',
-        ])->assertRedirect('/order');
+        ])->assertRedirect('/');
 
         $user = User::where('username', 'anareyes')->first();
         $this->assertSame('customer', $user->role);
@@ -71,10 +71,10 @@ class OrderFlowTest extends TestCase
 
     public function test_customer_sees_store_status_and_review_screen_shows_the_total(): void
     {
-        $this->as('customer')->get('/order')->assertOk()->assertSee('We are OPEN');
+        $this->as('customer')->get('/customer/order')->assertOk()->assertSee('We are OPEN');
 
-        $this->as('customer')->post('/order/review', $this->order())
-            ->assertOk()->assertSee('Confirm Order')->assertSee('₱75.00'); // 3 x ₱25
+        $this->as('customer')->post('/customer/order/review', $this->order())
+            ->assertOk()->assertSee('Confirm Order')->assertSee('â‚±75.00'); // 3 x â‚±25
     }
 
     public function test_confirmed_order_is_saved_as_pending_for_the_customer(): void
@@ -90,27 +90,27 @@ class OrderFlowTest extends TestCase
     {
         StoreStatus::set('Closed');
 
-        $this->as('customer')->get('/order')->assertSee('We are CLOSED');
-        $this->as('customer')->post('/order', $this->order())->assertSessionHasErrors('store');
-        $this->as('customer')->post('/order/review', $this->order())->assertSessionHasErrors('store');
+        $this->as('customer')->get('/customer/order')->assertSee('We are CLOSED');
+        $this->as('customer')->post('/customer/order', $this->order())->assertSessionHasErrors('store');
+        $this->as('customer')->post('/customer/order/review', $this->order())->assertSessionHasErrors('store');
         $this->assertSame(0, DeliveryRequest::count());
     }
 
     public function test_order_validation_covers_quantity_date_and_product(): void
     {
-        $this->as('customer')->post('/order', $this->order(['quantity' => 0]))->assertSessionHasErrors('quantity');
-        $this->as('customer')->post('/order', $this->order(['quantity' => 501]))->assertSessionHasErrors('quantity');
-        $this->as('customer')->post('/order', $this->order(['product_id' => 9999]))->assertSessionHasErrors('product_id');
-        $this->as('customer')->post('/order', $this->order(['delivery_address' => '']))->assertSessionHasErrors('delivery_address');
+        $this->as('customer')->post('/customer/order', $this->order(['quantity' => 0]))->assertSessionHasErrors('quantity');
+        $this->as('customer')->post('/customer/order', $this->order(['quantity' => 501]))->assertSessionHasErrors('quantity');
+        $this->as('customer')->post('/customer/order', $this->order(['product_id' => 9999]))->assertSessionHasErrors('product_id');
+        $this->as('customer')->post('/customer/order', $this->order(['delivery_address' => '']))->assertSessionHasErrors('delivery_address');
         $this->assertSame(0, DeliveryRequest::count());
     }
 
     public function test_edge_delivery_date_today_is_allowed_but_yesterday_is_not(): void
     {
-        $this->as('customer')->post('/order', $this->order(['preferred_date' => today()->toDateString()]))->assertSessionDoesntHaveErrors();
+        $this->as('customer')->post('/customer/order', $this->order(['preferred_date' => today()->toDateString()]))->assertSessionDoesntHaveErrors();
         $this->assertSame(1, DeliveryRequest::count());
 
-        $this->as('customer')->post('/order', $this->order(['preferred_date' => today()->subDay()->toDateString()]))
+        $this->as('customer')->post('/customer/order', $this->order(['preferred_date' => today()->subDay()->toDateString()]))
             ->assertSessionHasErrors('preferred_date');
         $this->assertSame(1, DeliveryRequest::count());
     }
@@ -124,7 +124,7 @@ class OrderFlowTest extends TestCase
         $this->as('counter')->post("/deliveries/{$order->id}/approve")->assertSessionHas('ok');
         $this->assertSame('Approved', $order->fresh()->status);
         $this->assertNotNull($order->fresh()->decided_by);
-        $this->as('customer')->get('/order')->assertSee('Approved');
+        $this->as('customer')->get('/customer/order')->assertSee('Approved');
     }
 
     public function test_rejection_needs_a_reason_and_the_customer_sees_it(): void
@@ -136,7 +136,7 @@ class OrderFlowTest extends TestCase
 
         $this->as('counter')->post("/deliveries/{$order->id}/reject", ['decision_note' => 'Outside our delivery area']);
         $this->assertSame('Rejected', $order->fresh()->status);
-        $this->as('customer')->get('/order')->assertSee('Outside our delivery area');
+        $this->as('customer')->get('/customer/order')->assertSee('Outside our delivery area');
     }
 
     public function test_edge_cannot_approve_an_order_that_was_already_rejected(): void
@@ -196,7 +196,7 @@ class OrderFlowTest extends TestCase
         $this->assertSame('Delivered', $order->status);
         $this->assertNotNull($order->sale_id);
         $this->assertEquals(75.00, Sale::find($order->sale_id)->total_amount);
-        $this->as('customer')->get('/order')->assertSee('Delivered');
+        $this->as('customer')->get('/customer/order')->assertSee('Delivered');
     }
 
     public function test_edge_delivered_cannot_skip_out_for_delivery(): void
@@ -269,8 +269,8 @@ class OrderFlowTest extends TestCase
 
     public function test_riders_and_staff_cannot_use_the_customer_order_page(): void
     {
-        $this->as('rider')->get('/order')->assertForbidden();
-        $this->as('counter')->get('/order')->assertForbidden();
+        $this->as('rider')->get('/customer/order')->assertForbidden();
+        $this->as('counter')->get('/customer/order')->assertForbidden();
 
         $order = $this->placeOrder();
         $this->as('rider')->post("/deliveries/{$order->id}/approve")->assertForbidden();
@@ -280,7 +280,8 @@ class OrderFlowTest extends TestCase
 
     public function test_guests_are_sent_to_login(): void
     {
-        $this->get('/order')->assertRedirect('/login');
+        $this->get('/customer/order')->assertRedirect('/login');
         $this->get('/deliveries')->assertRedirect('/login');
     }
 }
+

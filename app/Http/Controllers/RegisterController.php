@@ -45,6 +45,6 @@ class RegisterController extends Controller
         Auth::login($user);
         $request->session()->regenerate();
 
-        return redirect()->route('home')->with('ok', 'Welcome to AquaTrack! You can request a delivery below.');
+       return redirect()->route('order')->with('ok', 'Welcome to AquaPoint! You can request a delivery below.');
     }
 }
