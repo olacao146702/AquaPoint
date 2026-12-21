@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="en">
 <head>
@@ -8,6 +7,21 @@
 <script>document.documentElement.classList.add('js')</script>
 @include('layouts._favicon')
 @include('layouts._styles')
+<style>
+  html { font-size: 18px; }
+  body { font-size: 1rem; line-height: 1.6; color: #0f172a; }
+  table th, table td { font-size: 1rem; padding: 14px 12px; }
+  table th { font-size: .85rem; }
+  input, select, textarea, button, .btn, label { font-size: 1rem; }
+  nav.main a, .badge, .who small { font-size: 1rem; }
+  small, .empty, .muted { font-size: .95rem; }
+  h1 { font-size: 2rem; }
+  h2 { font-size: 1.6rem; }
+  h3 { font-size: 1.3rem; }
+  .stat b { font-size: 2rem; }
+  .map { height: 420px; width: 100%; border-radius: 12px; border: 1px solid #cbd5e1; }
+</style>
+@stack('head')
 </head>
 <body>
 @php
@@ -41,8 +55,8 @@
       @endif
 
       @if($role === 'customer')
-    <a href="{{ route('customer.order') }}" {!! $on('customer.*') !!}>My orders</a>
-@endif
+        <a href="{{ route('customer.order') }}" {!! $on('customer.*') !!}>My orders</a>
+      @endif
 
       @if(in_array($role, ['owner', 'counter', 'delivery']))
         <a href="{{ route('deliveries.index') }}" {!! $on('deliveries.*') !!}>
@@ -137,6 +151,6 @@ window.addEventListener('pageshow', () => {
   });
 });
 </script>
-
+@stack('scripts')
 </body>
 </html>

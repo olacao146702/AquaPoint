@@ -28,12 +28,32 @@ class DeliveryController extends Controller
             $q->where('status', $request->query('status'));
         }
 
+        // Pins for the map: active deliveries that have a location (riders: their own only).
+        $mapQuery = DeliveryRequest::with('customer')
+            ->whereNotNull('latitude')
+            ->whereNotNull('longitude')
+            ->whereIn('status', ['Pending', 'Approved', 'Assigned', 'Out for Delivery']);
+
+        if ($request->user()->role === 'delivery') {
+            $mapQuery->where('assigned_to', $request->user()->id);
+        }
+
+        $mapPoints = $mapQuery->get()->map(fn ($d) => [
+            'id'       => $d->id,
+            'lat'      => (float) $d->latitude,
+            'lng'      => (float) $d->longitude,
+            'status'   => $d->status,
+            'customer' => $d->customer->customer_name,
+            'address'  => $d->delivery_address,
+        ])->values();
+
         return view('deliveries.index', [
             'deliveries' => $q->paginate(20)->withQueryString(),
             'riders'     => User::where('role', 'delivery')->where('status', 'Active')->get(),
             'customers'  => Customer::orderBy('customer_name')->get(),
             'products'   => Product::where('is_active', true)->get(),
             'latestId'   => DeliveryRequest::max('id') ?? 0,
+            'mapPoints'  => $mapPoints,
         ]);
     }
 
@@ -44,6 +64,8 @@ class DeliveryController extends Controller
             'product_id'       => ['required', Rule::exists('products', 'id')->where('is_active', true)],
             'quantity'         => ['required', 'integer', 'min:1', 'max:500'],
             'delivery_address' => ['required', 'string', 'min:5', 'max:255'],
+            'latitude'         => ['nullable', 'numeric', 'between:-90,90'],
+            'longitude'        => ['nullable', 'numeric', 'between:-180,180'],
             'preferred_date'   => ['required', 'date', 'after_or_equal:today'],
             'preferred_time'   => ['nullable', 'date_format:H:i'],
             'remarks'          => ['nullable', 'string', 'max:255'],
@@ -53,6 +75,8 @@ class DeliveryController extends Controller
             'quantity.*'                    => 'Quantity must be a whole number from 1 to 500.',
             'delivery_address.required'     => 'Enter the delivery address.',
             'delivery_address.min'          => 'The delivery address is too short.',
+            'latitude.*'                    => 'The map pin is not valid. Click the map again.',
+            'longitude.*'                   => 'The map pin is not valid. Click the map again.',
             'preferred_date.required'       => 'Choose a delivery date.',
             'preferred_date.after_or_equal' => 'The delivery date cannot be in the past.',
             'preferred_time.date_format'    => 'Enter the time like 14:30.',

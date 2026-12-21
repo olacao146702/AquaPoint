@@ -22,6 +22,9 @@ class DeliveryRequest extends Model
         'decided_by',
         'decided_at',
         'decision_note',
+        'latitude',
+        'longitude',
+
     ];
 
     protected $casts = [
