@@ -3,68 +3,107 @@
 namespace App\Http\Controllers;
 
 use App\Models\Customer;
-use App\Models\DeliveryRequest;
-use App\Models\Product;
-use App\Services\DeliveryService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 class CustomerController extends Controller
 {
-    private const OPEN = ['Pending', 'Assigned', 'Out for Delivery'];
-
-    private function customer(Request $request): Customer
-    {
-        return Customer::where('user_id', $request->user()->id)->firstOrFail();
-    }
-
+    /**
+     * Display all customers with optional search.
+     */
     public function index(Request $request)
     {
-        $customer = $this->customer($request);
+        $term = trim($request->query('q', ''));
 
-        return view('customer.dashboard', [
-            'customer'   => $customer,
-            'products'   => Product::where('is_active', true)->orderBy('category')->orderBy('product_name')->get(),
-            'deliveries' => $customer->deliveries()->with('product', 'rider')->latest()->paginate(10),
-            'openCount'  => $customer->deliveries()->whereIn('status', self::OPEN)->count(),
-            'doneCount'  => $customer->deliveries()->where('status', 'Delivered')->count(),
-        ]);
+        $customers = Customer::search($term)
+            ->latest()
+            ->paginate(10)
+            ->withQueryString();
+
+        return view('customers.index', compact('customers', 'term'));
     }
 
+    /**
+     * Show the form for adding a customer.
+     */
+    public function create()
+    {
+        $customer = new Customer();
+
+        return view('customers.form', compact('customer'));
+    }
+
+    /**
+     * Save a new customer.
+     */
     public function store(Request $request)
     {
-        $customer = $this->customer($request);
-
         $data = $request->validate([
-            'product_id'       => ['required', Rule::exists('products', 'id')->where('is_active', true)],
-            'quantity'         => ['required', 'integer', 'min:1', 'max:500'],
-            'delivery_address' => ['required', 'string', 'min:5', 'max:255'],
-            'preferred_date'   => ['required', 'date', 'after_or_equal:today'],
-            'preferred_time'   => ['nullable', 'date_format:H:i'],
-            'remarks'          => ['nullable', 'string', 'max:255'],
-        ], [
-            'product_id.exists'             => 'That product is no longer available.',
-            'quantity.*'                    => 'Quantity must be a whole number from 1 to 500.',
-            'preferred_date.after_or_equal' => 'The delivery date cannot be in the past.',
+            'customer_name' => ['required', 'string', 'max:100'],
+            'customer_type' => ['required', Rule::in(Customer::TYPES)],
+            'contact_number' => [
+                'nullable',
+                'string',
+                'max:15',
+                'regex:/^[0-9+\-\s]{7,15}$/',
+            ],
+            'address' => ['nullable', 'string', 'max:255'],
         ]);
 
-        // Starts as Pending, which is what the staff Deliveries page lists for assigning a rider.
-        DeliveryRequest::create($data + ['customer_id' => $customer->id, 'source' => 'Customer']);
+        Customer::create($data);
 
-        return back()->with('ok', 'Request sent! Our staff will assign a rider shortly.');
+        return redirect()
+            ->route('customers.index')
+            ->with('ok', 'Customer added successfully.');
     }
 
-    public function cancel(Request $request, DeliveryRequest $delivery, DeliveryService $service)
+    /**
+     * Show the form for editing a customer.
+     */
+    public function edit(Customer $customer)
     {
-        $customer = $this->customer($request);
-        abort_unless($delivery->customer_id === $customer->id, 404);
+        return view('customers.form', compact('customer'));
+    }
 
-        if ($delivery->status !== 'Pending') {
-            return back()->withErrors(['status' => "Delivery #{$delivery->id} is already {$delivery->status}. Please call the station to change it."]);
+    /**
+     * Update an existing customer.
+     */
+    public function update(Request $request, Customer $customer)
+    {
+        $data = $request->validate([
+            'customer_name' => ['required', 'string', 'max:100'],
+            'customer_type' => ['required', Rule::in(Customer::TYPES)],
+            'contact_number' => [
+                'nullable',
+                'string',
+                'max:15',
+                'regex:/^[0-9+\-\s]{7,15}$/',
+            ],
+            'address' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $customer->update($data);
+
+        return redirect()
+            ->route('customers.index')
+            ->with('ok', 'Customer updated successfully.');
+    }
+
+    /**
+     * Delete a customer only if they have no sales.
+     */
+    public function destroy(Customer $customer)
+    {
+        if ($customer->sales()->exists()) {
+            return back()->withErrors([
+                'customer' => 'This customer cannot be deleted because they have existing sales records.',
+            ]);
         }
 
-        $service->updateStatus($delivery, 'Cancelled', $request->user());
+        $customer->delete();
 
-        return back()->with('ok', "Delivery #{$delivery->id} cancelled.");
+        return redirect()
+            ->route('customers.index')
+            ->with('ok', 'Customer deleted successfully.');
     }
 }

@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 
 namespace Tests\Feature;
 
@@ -74,7 +74,7 @@ class OrderFlowTest extends TestCase
         $this->as('customer')->get('/customer/order')->assertOk()->assertSee('We are OPEN');
 
         $this->as('customer')->post('/customer/order/review', $this->order())
-            ->assertOk()->assertSee('Confirm Order')->assertSee('â‚±75.00'); // 3 x â‚±25
+            ->assertOk()->assertSee('Confirm Order')->assertSee('75.00');
     }
 
     public function test_confirmed_order_is_saved_as_pending_for_the_customer(): void
